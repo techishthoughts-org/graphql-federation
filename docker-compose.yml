@@ -1,0 +1,237 @@
+services:
+  # --- Infrastructure ---
+  postgres:
+    image: postgres:17-alpine
+    env_file: .env
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./infra/docker/postgres/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7.4-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.12
+    ports:
+      - "7700:7700"
+    env_file: .env
+    environment:
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+      MEILI_ENV: development
+    volumes:
+      - meili_data:/meili_data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:7700/health"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  minio:
+    image: minio/minio:latest
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    env_file: .env
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
+    volumes:
+      - minio_data:/data
+    command: server /data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
+    entrypoint: /bin/sh
+    volumes:
+      - ./infra/docker/minio/init-buckets.sh:/init-buckets.sh
+    command: /init-buckets.sh
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+  # --- Services ---
+  user:
+    build:
+      context: ./services/user-ts
+      dockerfile: Dockerfile
+    ports:
+      - "4013:4003"
+    env_file: .env
+    environment:
+      PORT: "4003"
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/user_db"
+      REDIS_URL: "${REDIS_URL:-redis://redis:6379}"
+      JWT_SECRET: "${JWT_SECRET}"
+      JWT_REFRESH_SECRET: "${JWT_REFRESH_SECRET}"
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_SERVICE_NAME: user-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  product-catalog:
+    build:
+      context: ./services/product-catalog-java
+      dockerfile: Dockerfile
+    ports:
+      - "4001:4001"
+    env_file: .env
+    environment:
+      MICRONAUT_SERVER_PORT: "4001"
+      DATASOURCES_DEFAULT_URL: "jdbc:postgresql://postgres:5432/product_db"
+      DATASOURCES_DEFAULT_USERNAME: "${POSTGRES_USER:-postgres}"
+      DATASOURCES_DEFAULT_PASSWORD: "${POSTGRES_PASSWORD}"
+      REDIS_URI: "${REDIS_URL:-redis://redis:6379}"
+      MEILI_URL: http://meilisearch:7700
+      MEILI_MASTER_KEY: "${MEILI_MASTER_KEY}"
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: "${MINIO_ACCESS_KEY}"
+      MINIO_SECRET_KEY: "${MINIO_SECRET_KEY}"
+      INVENTORY_GRPC_HOST: inventory
+      INVENTORY_GRPC_PORT: "50051"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_SERVICE_NAME: product-catalog
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      meilisearch:
+        condition: service_healthy
+
+  inventory:
+    build:
+      context: ./services/inventory-java
+      dockerfile: Dockerfile
+    ports:
+      - "4004:4004"
+      - "50051:50051"
+    env_file: .env
+    environment:
+      MICRONAUT_SERVER_PORT: "4004"
+      GRPC_SERVER_PORT: "50051"
+      DATASOURCES_DEFAULT_URL: "jdbc:postgresql://postgres:5432/inventory_db"
+      DATASOURCES_DEFAULT_USERNAME: "${POSTGRES_USER:-postgres}"
+      DATASOURCES_DEFAULT_PASSWORD: "${POSTGRES_PASSWORD}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_SERVICE_NAME: inventory-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  order:
+    build:
+      context: ./services/order-go
+      dockerfile: Dockerfile
+    ports:
+      - "4002:4002"
+    env_file: .env
+    environment:
+      PORT: "4002"
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/order_db"
+      REDIS_URL: "${REDIS_URL:-redis://redis:6379}"
+      STRIPE_SECRET_KEY: "${STRIPE_SECRET_KEY}"
+      STRIPE_WEBHOOK_SECRET: "${STRIPE_WEBHOOK_SECRET}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+      OTEL_SERVICE_NAME: order-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # --- Gateway ---
+  router:
+    image: ghcr.io/apollographql/router:v2.1.1
+    ports:
+      - "4000:4000"
+    volumes:
+      - ./gateway/router/router.yaml:/dist/config/router.yaml
+      - ./gateway/router/supergraph.graphql:/dist/config/supergraph.graphql
+    command: --config /dist/config/router.yaml --supergraph /dist/config/supergraph.graphql
+    environment:
+      APOLLO_ROUTER_LOG: info
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+    depends_on:
+      user:
+        condition: service_started
+      product-catalog:
+        condition: service_started
+      inventory:
+        condition: service_started
+      order:
+        condition: service_started
+
+  kong:
+    image: kong:3.9
+    ports:
+      - "8000:8000"
+      - "8001:8001"
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /etc/kong/kong.yml
+      KONG_PROXY_LISTEN: 0.0.0.0:8000
+      KONG_ADMIN_LISTEN: 0.0.0.0:8001
+      KONG_LOG_LEVEL: info
+    volumes:
+      - ./gateway/kong/kong.yml:/etc/kong/kong.yml
+    depends_on:
+      router:
+        condition: service_started
+
+  # --- Frontend ---
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_GRAPHQL_URL: http://localhost:8000/graphql
+      NEXT_PUBLIC_AUTH_URL: http://localhost:8000/auth
+    depends_on:
+      - kong
+
+volumes:
+  postgres_data:
+  redis_data:
+  meili_data:
+  minio_data:

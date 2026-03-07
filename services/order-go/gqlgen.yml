@@ -1,0 +1,32 @@
+schema:
+  - graph/schema.graphqls
+
+exec:
+  filename: graph/generated.go
+  package: graph
+
+federation:
+  filename: graph/federation.go
+  package: graph
+  version: 2
+
+model:
+  filename: graph/model/models_gen.go
+  package: model
+
+resolver:
+  layout: follow-schema
+  dir: graph
+  package: graph
+  filename_template: "{name}.resolvers.go"
+
+autobind:
+  - "github.com/example/graphql-federation/services/order-go/graph/model"
+
+models:
+  Entity:
+    model:
+      - github.com/99designs/gqlgen/plugin/federation/fedruntime.Entity
+  _Service:
+    model:
+      - github.com/99designs/gqlgen/plugin/federation/fedruntime.Service

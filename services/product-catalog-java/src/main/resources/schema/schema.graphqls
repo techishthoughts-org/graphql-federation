@@ -1,0 +1,68 @@
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.9", import: ["@key"])
+
+type Product @key(fields: "id") {
+  id: ID!
+  name: String!
+  slug: String!
+  description: String
+  price: Float!
+  currency: String!
+  category: Category
+  imageUrl: String
+  status: String!
+  createdAt: String!
+}
+
+type Category @key(fields: "id") {
+  id: ID!
+  name: String!
+  slug: String!
+  description: String
+  products: [Product!]!
+}
+
+type SearchResult {
+  products: [Product!]!
+  totalHits: Int!
+  processingTimeMs: Int!
+}
+
+type Query {
+  product(id: ID!): Product
+  productBySlug(slug: String!): Product
+  products(categoryId: ID, limit: Int, offset: Int): [Product!]!
+  categories: [Category!]!
+  category(id: ID!): Category
+  searchProducts(query: String!, limit: Int): SearchResult!
+}
+
+type Mutation {
+  createProduct(input: CreateProductInput!): Product!
+  updateProduct(id: ID!, input: UpdateProductInput!): Product!
+  deleteProduct(id: ID!): Boolean!
+  createCategory(input: CreateCategoryInput!): Category!
+}
+
+input CreateProductInput {
+  name: String!
+  description: String
+  price: Float!
+  currency: String
+  categoryId: ID
+  imageUrl: String
+}
+
+input UpdateProductInput {
+  name: String
+  description: String
+  price: Float
+  categoryId: ID
+  imageUrl: String
+  status: String
+}
+
+input CreateCategoryInput {
+  name: String!
+  description: String
+  parentId: ID
+}

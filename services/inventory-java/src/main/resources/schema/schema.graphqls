@@ -1,0 +1,25 @@
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.9", import: ["@key", "@external", "@extends"])
+
+type Inventory {
+  id: ID!
+  productId: String!
+  available: Int!
+  reserved: Int!
+  warehouseLocation: String
+  inStock: Boolean!
+}
+
+type Product @key(fields: "id") {
+  id: ID! @external
+  inventory: Inventory
+}
+
+type Query {
+  inventoryByProductId(productId: ID!): Inventory
+}
+
+type Mutation {
+  updateStock(productId: ID!, quantity: Int!, warehouseLocation: String): Inventory!
+  reserveStock(productId: ID!, quantity: Int!, orderId: ID!): Boolean!
+  releaseStock(reservationId: ID!): Boolean!
+}

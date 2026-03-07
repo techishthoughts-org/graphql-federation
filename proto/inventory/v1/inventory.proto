@@ -1,0 +1,81 @@
+syntax = "proto3";
+
+package inventory.v1;
+
+option java_multiple_files = true;
+option java_package = "com.ecommerce.inventory.grpc";
+option go_package = "github.com/example/graphql-federation/proto/inventory/v1;inventoryv1";
+
+service InventoryService {
+  // Get inventory for a single product
+  rpc GetInventory(GetInventoryRequest) returns (GetInventoryResponse);
+
+  // Get inventory for multiple products (batch)
+  rpc GetInventoryBatch(GetInventoryBatchRequest) returns (GetInventoryBatchResponse);
+
+  // Reserve stock for an order
+  rpc ReserveStock(ReserveStockRequest) returns (ReserveStockResponse);
+
+  // Release previously reserved stock
+  rpc ReleaseStock(ReleaseStockRequest) returns (ReleaseStockResponse);
+
+  // Update stock quantity (admin)
+  rpc UpdateStock(UpdateStockRequest) returns (UpdateStockResponse);
+}
+
+message GetInventoryRequest {
+  string product_id = 1;
+}
+
+message GetInventoryResponse {
+  InventoryItem inventory = 1;
+}
+
+message GetInventoryBatchRequest {
+  repeated string product_ids = 1;
+}
+
+message GetInventoryBatchResponse {
+  repeated InventoryItem inventories = 1;
+}
+
+message InventoryItem {
+  string product_id = 1;
+  int32 available = 2;
+  int32 reserved = 3;
+  string warehouse_location = 4;
+  bool in_stock = 5;
+}
+
+message ReserveStockRequest {
+  string product_id = 1;
+  int32 quantity = 2;
+  string order_id = 3;
+}
+
+message ReserveStockResponse {
+  bool success = 1;
+  string reservation_id = 2;
+  int32 remaining_available = 3;
+  string error_message = 4;
+}
+
+message ReleaseStockRequest {
+  string reservation_id = 1;
+}
+
+message ReleaseStockResponse {
+  bool success = 1;
+  int32 released_quantity = 2;
+}
+
+message UpdateStockRequest {
+  string product_id = 1;
+  int32 quantity = 2;
+  string warehouse_location = 3;
+}
+
+message UpdateStockResponse {
+  bool success = 1;
+  InventoryItem inventory = 2;
+}

@@ -1,0 +1,18 @@
+federation_version: =2.9
+subgraphs:
+  products:
+    routing_url: http://product-catalog:4001/graphql
+    schema:
+      file: ../../services/product-catalog-java/src/main/resources/schema/schema.graphqls
+  inventory:
+    routing_url: http://inventory:4004/graphql
+    schema:
+      file: ../../services/inventory-java/src/main/resources/schema/schema.graphqls
+  orders:
+    routing_url: http://order:4002/graphql
+    schema:
+      file: ../../services/order-go/graph/schema.graphqls
+  users:
+    routing_url: http://user:4003/graphql
+    schema:
+      file: ../../services/user-ts/src/schema/schema.graphql

@@ -1,0 +1,80 @@
+extend schema @link(url: "https://specs.apollo.dev/federation/v2.9", import: ["@key", "@external", "@extends"])
+
+type Order @key(fields: "id") {
+  id: ID!
+  userId: ID!
+  user: User!
+  items: [OrderItem!]!
+  status: OrderStatus!
+  totalAmount: Float!
+  paymentIntentId: String
+  shippingAddress: Address!
+  createdAt: String!
+  updatedAt: String!
+}
+
+type OrderItem {
+  id: ID!
+  product: Product!
+  quantity: Int!
+  unitPrice: Float!
+  totalPrice: Float!
+}
+
+type Address {
+  street: String!
+  city: String!
+  state: String!
+  zipCode: String!
+  country: String!
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+type User @key(fields: "id") {
+  id: ID! @external
+  orders: [Order!]!
+}
+
+type Product @key(fields: "id") {
+  id: ID! @external
+}
+
+type Query {
+  order(id: ID!): Order
+  orders(userId: ID, status: OrderStatus, limit: Int, offset: Int): [Order!]!
+  myOrders: [Order!]!
+}
+
+type Mutation {
+  createOrder(input: CreateOrderInput!): Order!
+  cancelOrder(id: ID!): Order!
+  updateOrderStatus(id: ID!, status: OrderStatus!): Order!
+}
+
+input CreateOrderInput {
+  items: [OrderItemInput!]!
+  shippingAddress: AddressInput!
+  paymentMethodId: String!
+}
+
+input OrderItemInput {
+  productId: ID!
+  quantity: Int!
+  unitPrice: Float!
+}
+
+input AddressInput {
+  street: String!
+  city: String!
+  state: String!
+  zipCode: String!
+  country: String!
+}

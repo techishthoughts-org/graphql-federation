@@ -1,0 +1,77 @@
+_format_version: "3.0"
+
+services:
+  - name: graphql-router
+    url: http://router:4000
+    routes:
+      - name: graphql-route
+        paths:
+          - /graphql
+        strip_path: false
+        methods:
+          - GET
+          - POST
+          - OPTIONS
+    plugins:
+      - name: cors
+        config:
+          origins:
+            - http://localhost:3000
+          methods:
+            - GET
+            - POST
+            - OPTIONS
+          headers:
+            - Content-Type
+            - Authorization
+            - x-request-id
+          credentials: true
+          max_age: 3600
+      - name: rate-limiting
+        config:
+          minute: 60
+          policy: local
+          fault_tolerant: true
+          hide_client_headers: false
+      - name: request-transformer
+        config:
+          add:
+            headers:
+              - "x-request-id:$(uuid)"
+
+  - name: auth-service
+    url: http://user:4003
+    routes:
+      - name: auth-routes
+        paths:
+          - /auth
+        strip_path: false
+        methods:
+          - POST
+          - OPTIONS
+    plugins:
+      - name: cors
+        config:
+          origins:
+            - http://localhost:3000
+          methods:
+            - POST
+            - OPTIONS
+          headers:
+            - Content-Type
+          credentials: true
+      - name: rate-limiting
+        config:
+          minute: 20
+          policy: local
+          fault_tolerant: true
+
+  - name: health-check
+    url: http://router:4000
+    routes:
+      - name: health-route
+        paths:
+          - /health
+        strip_path: false
+        methods:
+          - GET

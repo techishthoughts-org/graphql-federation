@@ -1,0 +1,277 @@
+schema
+  @link(url: "https://specs.apollo.dev/link/v1.0")
+  @link(url: "https://specs.apollo.dev/join/v0.4", import: ["@join__type", "@join__field", "@join__graph", "@join__implements", "@join__unionMember", "@join__enumValue"])
+{
+  query: Query
+  mutation: Mutation
+}
+
+directive @join__type(graph: join__Graph!, key: join__FieldSet, extension: Boolean! = false, resolvable: Boolean! = true, isInterfaceObject: Boolean! = false) repeatable on OBJECT | INTERFACE | UNION | ENUM | INPUT_OBJECT | SCALAR
+directive @join__field(graph: join__Graph, requires: join__FieldSet, provides: join__FieldSet, type: String, external: Boolean, override: String, usedOverridden: Boolean) repeatable on FIELD_DEFINITION | INPUT_FIELD_DEFINITION
+directive @join__graph(name: String!, url: String!) on ENUM_VALUE
+directive @join__implements(graph: join__Graph!, interface: String!) repeatable on OBJECT | INTERFACE
+directive @join__unionMember(graph: join__Graph!, member: String!) repeatable on UNION
+directive @join__enumValue(graph: join__Graph!) repeatable on ENUM_VALUE
+
+scalar join__FieldSet
+scalar link__Import
+
+enum join__Graph {
+  PRODUCTS @join__graph(name: "products", url: "http://product-catalog:4001/graphql")
+  INVENTORY @join__graph(name: "inventory", url: "http://inventory:4004/graphql")
+  ORDERS @join__graph(name: "orders", url: "http://order:4002/graphql")
+  USERS @join__graph(name: "users", url: "http://user:4003/graphql")
+}
+
+type Product
+  @join__type(graph: PRODUCTS, key: "id")
+  @join__type(graph: INVENTORY, key: "id", extension: true)
+  @join__type(graph: ORDERS, key: "id", extension: true)
+  @join__type(graph: USERS, key: "id", extension: true)
+{
+  id: ID!
+  name: String! @join__field(graph: PRODUCTS)
+  slug: String! @join__field(graph: PRODUCTS)
+  description: String @join__field(graph: PRODUCTS)
+  price: Float! @join__field(graph: PRODUCTS)
+  currency: String! @join__field(graph: PRODUCTS)
+  category: Category @join__field(graph: PRODUCTS)
+  imageUrl: String @join__field(graph: PRODUCTS)
+  status: String! @join__field(graph: PRODUCTS)
+  createdAt: String! @join__field(graph: PRODUCTS)
+  inventory: Inventory @join__field(graph: INVENTORY)
+  reviews: [Review!]! @join__field(graph: USERS)
+  averageRating: Float @join__field(graph: USERS)
+}
+
+type Category
+  @join__type(graph: PRODUCTS, key: "id")
+{
+  id: ID!
+  name: String!
+  slug: String!
+  description: String
+  products: [Product!]!
+}
+
+type Inventory
+  @join__type(graph: INVENTORY)
+{
+  id: ID!
+  productId: String!
+  available: Int!
+  reserved: Int!
+  warehouseLocation: String
+  inStock: Boolean!
+}
+
+type User
+  @join__type(graph: USERS, key: "id")
+  @join__type(graph: ORDERS, key: "id", extension: true)
+{
+  id: ID!
+  email: String! @join__field(graph: USERS)
+  name: String! @join__field(graph: USERS)
+  role: String! @join__field(graph: USERS)
+  reviews: [Review!]! @join__field(graph: USERS)
+  createdAt: String! @join__field(graph: USERS)
+  orders: [Order!]! @join__field(graph: ORDERS)
+}
+
+type Review
+  @join__type(graph: USERS, key: "id")
+{
+  id: ID!
+  user: User!
+  productId: String!
+  rating: Int!
+  title: String!
+  body: String!
+  createdAt: String!
+}
+
+type Order
+  @join__type(graph: ORDERS, key: "id")
+{
+  id: ID!
+  userId: ID!
+  user: User!
+  items: [OrderItem!]!
+  status: OrderStatus!
+  totalAmount: Float!
+  paymentIntentId: String
+  shippingAddress: Address!
+  createdAt: String!
+  updatedAt: String!
+}
+
+type OrderItem
+  @join__type(graph: ORDERS)
+{
+  id: ID!
+  product: Product!
+  quantity: Int!
+  unitPrice: Float!
+  totalPrice: Float!
+}
+
+type Address
+  @join__type(graph: ORDERS)
+{
+  street: String!
+  city: String!
+  state: String!
+  zipCode: String!
+  country: String!
+}
+
+enum OrderStatus
+  @join__type(graph: ORDERS)
+{
+  PENDING @join__enumValue(graph: ORDERS)
+  CONFIRMED @join__enumValue(graph: ORDERS)
+  PROCESSING @join__enumValue(graph: ORDERS)
+  SHIPPED @join__enumValue(graph: ORDERS)
+  DELIVERED @join__enumValue(graph: ORDERS)
+  CANCELLED @join__enumValue(graph: ORDERS)
+}
+
+type AuthPayload
+  @join__type(graph: USERS)
+{
+  accessToken: String!
+  user: User!
+}
+
+type SearchResult
+  @join__type(graph: PRODUCTS)
+{
+  products: [Product!]!
+  totalHits: Int!
+  processingTimeMs: Int!
+}
+
+type Query {
+  product(id: ID!): Product @join__field(graph: PRODUCTS)
+  productBySlug(slug: String!): Product @join__field(graph: PRODUCTS)
+  products(categoryId: ID, limit: Int, offset: Int): [Product!]! @join__field(graph: PRODUCTS)
+  categories: [Category!]! @join__field(graph: PRODUCTS)
+  category(id: ID!): Category @join__field(graph: PRODUCTS)
+  searchProducts(query: String!, limit: Int): SearchResult! @join__field(graph: PRODUCTS)
+  inventoryByProductId(productId: ID!): Inventory @join__field(graph: INVENTORY)
+  order(id: ID!): Order @join__field(graph: ORDERS)
+  orders(userId: ID, status: OrderStatus, limit: Int, offset: Int): [Order!]! @join__field(graph: ORDERS)
+  myOrders: [Order!]! @join__field(graph: ORDERS)
+  me: User @join__field(graph: USERS)
+  user(id: ID!): User @join__field(graph: USERS)
+  users: [User!]! @join__field(graph: USERS)
+  review(id: ID!): Review @join__field(graph: USERS)
+  reviewsByProduct(productId: ID!): [Review!]! @join__field(graph: USERS)
+}
+
+type Mutation {
+  createProduct(input: CreateProductInput!): Product! @join__field(graph: PRODUCTS)
+  updateProduct(id: ID!, input: UpdateProductInput!): Product! @join__field(graph: PRODUCTS)
+  deleteProduct(id: ID!): Boolean! @join__field(graph: PRODUCTS)
+  createCategory(input: CreateCategoryInput!): Category! @join__field(graph: PRODUCTS)
+  updateStock(productId: ID!, quantity: Int!, warehouseLocation: String): Inventory! @join__field(graph: INVENTORY)
+  reserveStock(productId: ID!, quantity: Int!, orderId: ID!): Boolean! @join__field(graph: INVENTORY)
+  releaseStock(reservationId: ID!): Boolean! @join__field(graph: INVENTORY)
+  createOrder(input: CreateOrderInput!): Order! @join__field(graph: ORDERS)
+  cancelOrder(id: ID!): Order! @join__field(graph: ORDERS)
+  updateOrderStatus(id: ID!, status: OrderStatus!): Order! @join__field(graph: ORDERS)
+  register(input: RegisterInput!): AuthPayload! @join__field(graph: USERS)
+  login(input: LoginInput!): AuthPayload! @join__field(graph: USERS)
+  refreshToken: AuthPayload! @join__field(graph: USERS)
+  createReview(input: CreateReviewInput!): Review! @join__field(graph: USERS)
+  updateReview(id: ID!, input: UpdateReviewInput!): Review! @join__field(graph: USERS)
+  deleteReview(id: ID!): Boolean! @join__field(graph: USERS)
+}
+
+input CreateProductInput
+  @join__type(graph: PRODUCTS)
+{
+  name: String!
+  description: String
+  price: Float!
+  currency: String
+  categoryId: ID
+  imageUrl: String
+}
+
+input UpdateProductInput
+  @join__type(graph: PRODUCTS)
+{
+  name: String
+  description: String
+  price: Float
+  categoryId: ID
+  imageUrl: String
+  status: String
+}
+
+input CreateCategoryInput
+  @join__type(graph: PRODUCTS)
+{
+  name: String!
+  description: String
+  parentId: ID
+}
+
+input CreateOrderInput
+  @join__type(graph: ORDERS)
+{
+  items: [OrderItemInput!]!
+  shippingAddress: AddressInput!
+  paymentMethodId: String!
+}
+
+input OrderItemInput
+  @join__type(graph: ORDERS)
+{
+  productId: ID!
+  quantity: Int!
+  unitPrice: Float!
+}
+
+input AddressInput
+  @join__type(graph: ORDERS)
+{
+  street: String!
+  city: String!
+  state: String!
+  zipCode: String!
+  country: String!
+}
+
+input RegisterInput
+  @join__type(graph: USERS)
+{
+  email: String!
+  name: String!
+  password: String!
+}
+
+input LoginInput
+  @join__type(graph: USERS)
+{
+  email: String!
+  password: String!
+}
+
+input CreateReviewInput
+  @join__type(graph: USERS)
+{
+  productId: ID!
+  rating: Int!
+  title: String!
+  body: String!
+}
+
+input UpdateReviewInput
+  @join__type(graph: USERS)
+{
+  rating: Int
+  title: String
+  body: String
+}

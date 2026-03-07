@@ -1,0 +1,43 @@
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Dependencies
+node_modules/
+vendor/
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+target/
+*.class
+*.jar
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docker
+*.log
+
+# Generated
+services/product-catalog-java/src/main/java/com/ecommerce/inventory/grpc/
+services/inventory-java/src/main/java/com/ecommerce/inventory/grpc/generated/
+services/order-go/graph/generated.go
+services/order-go/graph/model/models_gen.go
+
+# Gradle
+.gradle/
+services/*-java/build/
+
+# Go
+services/order-go/tmp/
