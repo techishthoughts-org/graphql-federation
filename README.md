@@ -4,34 +4,46 @@ A production-grade **GraphQL Federation 2** e-commerce platform demonstrating hy
 
 ## Architecture
 
-```
-Browser (:3000)
-    |
-    v
-+--------------------------------------+
-|       Kong API Gateway (:8000)       |
-|  Auth · Rate limiting · CORS         |
-|  Routes:                             |
-|    /graphql -> Apollo Router         |
-|    /auth/*  -> User Service          |
-+------------------+-------------------+
-                   |
-                   v
-+--------------------------------------+
-|     Apollo Router v2.1.1 (:4000)     |
-|  Federation 2.9 supergraph           |
-|  Header propagation · OTLP export    |
-+---+----------+----------+-----------+
-    |          |          |
-    v          v          v
-+--------+ +--------+ +--------+     +--------+
-|Product | | Order  | |User/   |     |Invent- |
-|Catalog | |Service | |Auth +  |     |ory     |
-|Java    | |Go      | |Reviews |     |Java    |
-|:4001   | |:4002   | |TS :4003|     |:4004   |
-+--+-----+ +--+-----+ +--------+     +---+----+
-   |gRPC      |REST                       |
-   +----------+---------- ... -----------+
+```mermaid
+flowchart TB
+    Browser["Browser :3000"] -->|HTTP| Kong
+
+    subgraph Kong["Kong API Gateway :8000"]
+        direction LR
+        K1["Auth . Rate Limiting . CORS"]
+    end
+
+    Kong -->|"/graphql"| Router
+    Kong -->|"/auth/*"| User
+
+    subgraph Router["Apollo Router :4000"]
+        direction LR
+        R1["Federation 2.9 . Header Propagation . OTLP"]
+    end
+
+    Router --> Product["Product Catalog\nJava :4001"]
+    Router --> Order["Order Service\nGo :4002"]
+    Router --> User["User/Auth + Reviews\nTypeScript :4003"]
+    Router --> Inventory["Inventory\nJava :4004"]
+
+    Product <-->|"gRPC\n:50051"| Inventory
+    Order -->|"REST\nHTTPS"| Stripe["Stripe API"]
+
+    subgraph Observability
+        OTel["OTel Collector"]
+        Tempo["Grafana Tempo"]
+        Prometheus
+        Loki
+        Alloy["Grafana Alloy"]
+        Pyroscope
+        Grafana
+    end
+
+    Product & Order & User & Inventory -->|OTLP| OTel
+    OTel --> Tempo & Prometheus
+    Alloy -->|logs| Loki
+    Product & Order & User & Inventory -.->|profiles| Pyroscope
+    Grafana --> Tempo & Prometheus & Loki & Pyroscope
 ```
 
 ### Protocol Boundaries
@@ -64,10 +76,12 @@ Browser (:3000)
 | Object Storage | MinIO | latest |
 | Database | PostgreSQL | 17 |
 | Cache | Redis | 7.4 |
-| Tracing | Jaeger | 2.4 |
+| Tracing | Grafana Tempo | 2.7 |
 | Metrics | Prometheus | 3.2 |
 | Dashboards | Grafana | 11.5 |
 | Logs | Loki | 3.4 |
+| Log Collector | Grafana Alloy | 1.5 |
+| Profiling | Grafana Pyroscope | 1.10 |
 | Telemetry | OTel Collector | 0.115.1 |
 
 ## Quick Start
@@ -81,7 +95,7 @@ cp .env.example .env   # Edit with your values
 # Start infrastructure + all services
 make up
 
-# Include observability stack (Jaeger, Grafana, Prometheus, Loki)
+# Include observability stack (Tempo, Grafana, Prometheus, Loki, Pyroscope)
 make up-full
 
 # Verify all services are healthy
@@ -142,9 +156,10 @@ cd frontend && npm run dev
 
 | Tool | Port | Purpose |
 |------|------|---------|
-| Jaeger UI | [localhost:16686](http://localhost:16686) | Distributed tracing |
-| Grafana | [localhost:3001](http://localhost:3001) | Dashboards (traces, metrics, logs) |
+| Grafana | [localhost:3001](http://localhost:3001) | Dashboards (traces, metrics, logs, profiles) |
+| Tempo | [localhost:3200](http://localhost:3200) | Distributed tracing (TraceQL) |
 | Prometheus | [localhost:9090](http://localhost:9090) | Metrics storage and queries |
+| Pyroscope | [localhost:4040](http://localhost:4040) | Continuous profiling |
 | Mailpit | [localhost:8025](http://localhost:8025) | Email testing |
 | MinIO Console | [localhost:9001](http://localhost:9001) | Object storage management |
 | Meilisearch | [localhost:7700](http://localhost:7700) | Search engine dashboard |
@@ -177,7 +192,7 @@ graphql_federation/
 ├── frontend/                            # Next.js 15 + Apollo Client + Tailwind
 ├── proto/inventory/v1/inventory.proto   # Shared protobuf definitions
 ├── infra/docker/                        # DB init scripts, MinIO setup
-├── observability/                       # OTel Collector, Prometheus, Grafana, Loki
+├── observability/                       # OTel Collector, Tempo, Prometheus, Grafana, Loki, Alloy, Pyroscope
 ├── docker-compose.yml                   # Core services
 └── docker-compose.observability.yml     # Observability overlay
 ```

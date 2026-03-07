@@ -1,0 +1,97 @@
+groups:
+  - name: service_alerts
+    rules:
+      # High error rate (>5% for 5 minutes)
+      - alert: HighErrorRate
+        expr: service:error_rate:5m > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High error rate on {{ $labels.service_name }}"
+          description: "{{ $labels.service_name }} error rate is {{ $value | humanizePercentage }} (threshold: 5%)"
+
+      # Critical error rate (>10% for 2 minutes)
+      - alert: CriticalErrorRate
+        expr: service:error_rate:5m > 0.10
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Critical error rate on {{ $labels.service_name }}"
+          description: "{{ $labels.service_name }} error rate is {{ $value | humanizePercentage }} (threshold: 10%)"
+
+      # High P95 latency (>2s for 5 minutes)
+      - alert: HighLatency
+        expr: service:latency_p95:5m > 2000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High P95 latency on {{ $labels.service_name }}"
+          description: "{{ $labels.service_name }} P95 latency is {{ $value }}ms (threshold: 2000ms)"
+
+      # Service down (no requests for 5 minutes)
+      - alert: ServiceDown
+        expr: service:request_rate:5m == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service_name }} is not receiving requests"
+          description: "No requests observed for {{ $labels.service_name }} in the last 5 minutes"
+
+  - name: slo_alerts
+    rules:
+      # SLO error budget burn rate (fast burn: consuming budget 14x faster than allowed)
+      - alert: SLOErrorBudgetFastBurn
+        expr: slo:error_budget_remaining:30d < 0.5
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "SLO error budget critically low for {{ $labels.service_name }}"
+          description: "Only {{ $value | humanizePercentage }} of error budget remaining"
+
+      # Latency SLO breach
+      - alert: LatencySLOBreach
+        expr: slo:latency_good:5m < 0.95
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Latency SLO breach for {{ $labels.service_name }}"
+          description: "Only {{ $value | humanizePercentage }} of requests under 500ms (target: 95%)"
+
+  - name: federation_alerts
+    rules:
+      # Subgraph error rate high
+      - alert: SubgraphHighErrorRate
+        expr: federation:subgraph_error_rate:5m > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High error rate on subgraph {{ $labels.server }}"
+          description: "Subgraph {{ $labels.server }} error rate is {{ $value | humanizePercentage }}"
+
+  - name: infrastructure_alerts
+    rules:
+      # OTel Collector dropped spans
+      - alert: OTelCollectorDroppedSpans
+        expr: rate(otelcol_exporter_send_failed_spans_total[5m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "OTel Collector is dropping spans"
+          description: "{{ $value }} spans/sec being dropped"
+
+      # Prometheus storage filling up
+      - alert: PrometheusStorageHigh
+        expr: prometheus_tsdb_storage_blocks_bytes / (1024*1024*1024) > 5
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Prometheus storage exceeding 5GB"

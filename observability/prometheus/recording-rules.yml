@@ -1,0 +1,82 @@
+groups:
+  # RED metrics aggregation from OTel spanmetrics
+  - name: service_red_metrics
+    interval: 30s
+    rules:
+      # Request rate per service (from spanmetrics)
+      - record: service:request_rate:5m
+        expr: sum by (service_name) (rate(traces_spanmetrics_duration_milliseconds_count[5m]))
+
+      # Error rate per service
+      - record: service:error_rate:5m
+        expr: |
+          sum by (service_name) (rate(traces_spanmetrics_duration_milliseconds_count{http_status_code=~"5.."}[5m]))
+          / on(service_name)
+          sum by (service_name) (rate(traces_spanmetrics_duration_milliseconds_count[5m]))
+
+      # P50 latency per service
+      - record: service:latency_p50:5m
+        expr: |
+          histogram_quantile(0.50,
+            sum by (service_name, le) (rate(traces_spanmetrics_duration_milliseconds_bucket[5m]))
+          )
+
+      # P95 latency per service
+      - record: service:latency_p95:5m
+        expr: |
+          histogram_quantile(0.95,
+            sum by (service_name, le) (rate(traces_spanmetrics_duration_milliseconds_bucket[5m]))
+          )
+
+      # P99 latency per service
+      - record: service:latency_p99:5m
+        expr: |
+          histogram_quantile(0.99,
+            sum by (service_name, le) (rate(traces_spanmetrics_duration_milliseconds_bucket[5m]))
+          )
+
+  # SLO tracking
+  - name: slo_tracking
+    interval: 30s
+    rules:
+      # Availability SLI: 1 - error rate (target: 99.9%)
+      - record: slo:availability:5m
+        expr: |
+          1 - (
+            sum by (service_name) (rate(traces_spanmetrics_duration_milliseconds_count{http_status_code=~"5.."}[5m]))
+            / on(service_name)
+            sum by (service_name) (rate(traces_spanmetrics_duration_milliseconds_count[5m]))
+          )
+
+      # Latency SLI: % of requests under 500ms (target: 95%)
+      - record: slo:latency_good:5m
+        expr: |
+          sum by (service_name) (rate(traces_spanmetrics_duration_milliseconds_bucket{le="500"}[5m]))
+          / on(service_name)
+          sum by (service_name) (rate(traces_spanmetrics_duration_milliseconds_count[5m]))
+
+      # Error budget remaining (30-day window, 99.9% target)
+      - record: slo:error_budget_remaining:30d
+        expr: |
+          1 - (
+            (1 - slo:availability:5m) / (1 - 0.999)
+          )
+
+  # GraphQL Federation specific
+  - name: federation_metrics
+    interval: 30s
+    rules:
+      # Query plan execution rate
+      - record: federation:query_plan_rate:5m
+        expr: sum(rate(traces_spanmetrics_duration_milliseconds_count{graphql_operation_name!=""}[5m]))
+
+      # Cross-subgraph request rate (from service graph)
+      - record: federation:subgraph_calls_rate:5m
+        expr: sum by (client, server) (rate(traces_service_graph_request_total[5m]))
+
+      # Subgraph error rate
+      - record: federation:subgraph_error_rate:5m
+        expr: |
+          sum by (server) (rate(traces_service_graph_request_failed_total[5m]))
+          / on(server)
+          sum by (server) (rate(traces_service_graph_request_total[5m]))

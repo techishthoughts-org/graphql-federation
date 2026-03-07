@@ -10,26 +10,88 @@ processors:
   batch:
     timeout: 5s
     send_batch_size: 1024
+
   memory_limiter:
     check_interval: 5s
     limit_mib: 512
     spike_limit_mib: 128
+
   resource:
     attributes:
       - key: deployment.environment
         value: development
         action: upsert
 
+  # Tail sampling: keep all errors, slow requests, and sample healthy traffic
+  tail_sampling:
+    decision_wait: 10s
+    num_traces: 100000
+    expected_new_traces_per_sec: 100
+    policies:
+      - name: errors
+        type: status_code
+        status_code:
+          status_codes:
+            - ERROR
+      - name: slow-requests
+        type: latency
+        latency:
+          threshold_ms: 500
+      - name: probabilistic-sample
+        type: probabilistic
+        probabilistic:
+          sampling_percentage: 25
+
+  # Add span duration as attribute for filtering
+  transform:
+    trace_statements:
+      - context: span
+        statements:
+          - set(attributes["span.duration_ms"], Duration(end_time, start_time) / 1000000)
+
+connectors:
+  # Generate RED metrics from traces (Rate, Errors, Duration)
+  spanmetrics:
+    histogram:
+      explicit:
+        buckets: [2ms, 5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2.5s, 5s, 10s]
+    dimensions:
+      - name: http.method
+      - name: http.status_code
+      - name: http.route
+      - name: rpc.method
+      - name: graphql.operation.name
+      - name: service.name
+    exemplars:
+      enabled: true
+    namespace: traces.spanmetrics
+
+  # Generate service topology from traces
+  servicegraph:
+    latency_histogram_buckets: [2ms, 5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2.5s, 5s]
+    dimensions:
+      - http.method
+      - http.status_code
+    store:
+      ttl: 2s
+      max_items: 1000
+
 exporters:
-  otlp/jaeger:
-    endpoint: jaeger:4317
+  otlp/tempo:
+    endpoint: tempo:4317
     tls:
       insecure: true
+
   prometheus:
     endpoint: 0.0.0.0:8889
     namespace: ecommerce
+    enable_open_metrics: true
+    resource_to_telemetry_conversion:
+      enabled: true
+
   loki:
     endpoint: http://loki:3100/loki/api/v1/push
+
   debug:
     verbosity: basic
 
@@ -40,14 +102,19 @@ extensions:
 service:
   extensions: [health_check]
   pipelines:
+    # Traces flow: receiver -> processors -> spanmetrics + servicegraph connectors -> Tempo
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, batch, resource]
-      exporters: [otlp/jaeger, debug]
+      processors: [memory_limiter, resource, transform, tail_sampling, batch]
+      exporters: [otlp/tempo, spanmetrics, servicegraph, debug]
+
+    # Application metrics + spanmetrics + servicegraph -> Prometheus
     metrics:
-      receivers: [otlp]
+      receivers: [otlp, spanmetrics, servicegraph]
       processors: [memory_limiter, batch]
       exporters: [prometheus, debug]
+
+    # Logs via OTLP (supplementary to Alloy Docker log collection)
     logs:
       receivers: [otlp]
       processors: [memory_limiter, batch]
