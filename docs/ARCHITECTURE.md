@@ -237,60 +237,85 @@ The gRPC API provides batch operations (`GetInventoryBatch`) for efficient resol
 - **Mode:** Test mode (uses `sk_test_*` keys)
 - **Error handling:** Stripe errors mapped to GraphQL errors
 
-## Observability Architecture
+## Observability Architecture (LGTM+ Stack)
+
+The platform uses the full Grafana LGTM+ stack (Loki, Grafana, Tempo, Meilisearch/Prometheus, Pyroscope) with OTel Collector as the telemetry hub.
+
+### Signal Flow
 
 ```
-+-- Services (Java, Go, TS) --+
-|  OpenTelemetry SDK per lang  |
-|  Structured JSON logs        |
-+-----------+------------------+
-            | OTLP gRPC (:4317)
-            v
-+-- OTel Collector (0.115.1) --+
-|  Receives: OTLP gRPC/HTTP    |
-|  Exports to:                  |
-|    Jaeger (traces)            |
-|    Prometheus (metrics)       |
-|    (Loki via Promtail)        |
-+------+--------+--------------+
-       |        |
-       v        v
-+--------+ +------------+
-| Jaeger | | Prometheus |
-| :16686 | | :9090      |
-+--------+ +------+-----+
-                  |
-            +-----+-----+
-            | Grafana   |
-            | :3001     |
-            +-----------+
++-- Services (Java, Go, TS) ------+
+|  OpenTelemetry SDK per language  |
+|  Structured JSON logs to stdout  |
+|  Continuous profiling (optional) |
++-----------+----------+----------+
+            | OTLP     |          |
+            | gRPC     | profiles |
+            v          v          |
++-- OTel Collector (0.115.1) --+  |
+|  Receivers: OTLP gRPC/HTTP  |  |
+|  Connectors:                 |  |
+|    spanmetrics (RED metrics) |  |
+|    servicegraph (topology)   |  |
+|  Processors:                 |  |
+|    tail_sampling             |  |
+|    transform                 |  |
+|  Exports to:                 |  |
+|    Tempo (traces)            |  |
+|    Prometheus (metrics)      |  |
+|    Loki (logs via OTLP)      |  |
++--+--------+--------+--------+  |
+   |        |        |           |
+   v        v        v           v
++-------+ +------+ +------+ +----------+
+| Tempo | | Prom | | Loki | | Pyroscope|
+| :3200 | | :9090| | :3100| | :4040    |
++---+---+ +--+---+ +--+---+ +----+-----+
+    |        |        |           |
+    +--------+--------+-----------+
+             |
+      +------+------+
+      | Grafana     |
+      | :3001       |
+      | Correlations|
+      | across all  |
+      | signals     |
+      +-------------+
 
 +-- Docker containers --+
 |  stdout/stderr logs    |
 +---------+-------------+
           | Docker socket
           v
-+-- Promtail -----------+
-|  Reads container logs  |
-|  Adds labels           |
-+---------+-------------+
-          |
-          v
-+-- Loki (:3100) -------+
-|  Log aggregation       |
-|  Queryable via Grafana |
++-- Grafana Alloy ------+
+|  Discovers containers  |
+|  Extracts traceId      |
+|  Forwards to Loki      |
 +------------------------+
 ```
+
+### Key Observability Features
+
+- **Spanmetrics connector**: Generates RED metrics (Rate, Errors, Duration) from traces automatically, eliminating manual metric instrumentation
+- **Service graph connector**: Builds service topology from trace data for node graph visualization
+- **Tail sampling**: Keeps all errors and slow requests (>500ms), samples 25% of healthy traffic to reduce storage
+- **Trace-to-logs correlation**: Loki derived fields extract traceId from structured logs, linking to Tempo traces
+- **Trace-to-metrics correlation**: Tempo datasource links traces to spanmetrics for contextual metric analysis
+- **Trace-to-profiles correlation**: Tempo links to Pyroscope profiles for CPU/memory analysis of slow spans
+- **SLO tracking**: Prometheus recording rules compute availability and latency SLIs with 30-day error budget burn
+- **Alerting rules**: Service health, SLO breach, federation subgraph errors, infrastructure alerts
 
 ### Trace Propagation
 
 Distributed traces flow through the full request path:
 
 1. Kong generates `x-request-id`
-2. Apollo Router creates root span, propagates trace context to subgraphs
+2. Apollo Router creates root span, propagates trace context (W3C traceparent) to subgraphs
 3. Each subgraph continues the trace with child spans
 4. All spans exported to OTel Collector via OTLP gRPC
-5. Collector forwards to Jaeger for storage and visualization
+5. Collector applies tail sampling, generates spanmetrics/servicegraph, forwards to Tempo
+6. Tempo stores traces and generates service graph metrics via its metrics generator
+7. Grafana provides unified view with TraceQL search, service maps, and cross-signal correlation
 
 ## Deployment Architecture (Docker Compose)
 
@@ -330,6 +355,8 @@ All services share the default Docker Compose network (`graphql_federation_defau
 | `prometheus_data` | Prometheus | Metrics storage |
 | `loki_data` | Loki | Log storage |
 | `grafana_data` | Grafana | Dashboard configs |
+| `tempo_data` | Tempo | Trace storage |
+| `pyroscope_data` | Pyroscope | Profile storage |
 
 ## Security Considerations
 

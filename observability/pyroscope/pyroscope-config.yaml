@@ -1,0 +1,19 @@
+storage:
+  backend: filesystem
+  filesystem:
+    data_path: /data
+
+server:
+  http_listen_port: 4040
+  grpc_listen_port: 4041
+
+self_profiling:
+  disable_push: true
+
+analytics:
+  reporting_enabled: false
+
+limits:
+  max_label_names_per_series: 30
+  ingestion_rate_mb: 10
+  ingestion_burst_size_mb: 20

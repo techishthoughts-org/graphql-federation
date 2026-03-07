@@ -5,24 +5,31 @@ services:
       - "4317:4317"   # OTLP gRPC
       - "4318:4318"   # OTLP HTTP
       - "8888:8888"   # Prometheus metrics (self)
-      - "8889:8889"   # Prometheus exporter
+      - "8889:8889"   # Prometheus exporter (spanmetrics + app metrics)
     volumes:
       - ./observability/otel-collector/otel-collector-config.yaml:/etc/otelcol-contrib/config.yaml
+    depends_on:
+      tempo:
+        condition: service_healthy
+      loki:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:13133/"]
       interval: 5s
       timeout: 5s
       retries: 5
 
-  jaeger:
-    image: jaegertracing/jaeger:2.4.0
+  tempo:
+    image: grafana/tempo:2.7.1
     ports:
-      - "16686:16686"  # Jaeger UI
-      - "14250:14250"  # gRPC (from collector)
-    environment:
-      COLLECTOR_OTLP_ENABLED: "true"
+      - "3200:3200"   # Tempo HTTP API
+      - "9095:9095"   # Tempo gRPC
+    volumes:
+      - ./observability/tempo/tempo-config.yaml:/etc/tempo/config.yaml
+      - tempo_data:/var/tempo
+    command: ["-config.file=/etc/tempo/config.yaml"]
     healthcheck:
-      test: ["CMD", "wget", "--spider", "-q", "http://localhost:16686/"]
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:3200/ready"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -33,7 +40,14 @@ services:
       - "9090:9090"
     volumes:
       - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./observability/prometheus/recording-rules.yml:/etc/prometheus/recording-rules.yml
+      - ./observability/prometheus/alerting-rules.yml:/etc/prometheus/alerting-rules.yml
       - prometheus_data:/prometheus
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--web.enable-remote-write-receiver"
+      - "--enable-feature=exemplar-storage"
+      - "--storage.tsdb.retention.time=7d"
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:9090/-/healthy"]
       interval: 5s
@@ -54,15 +68,29 @@ services:
       timeout: 5s
       retries: 5
 
-  promtail:
-    image: grafana/promtail:3.4.2
+  alloy:
+    image: grafana/alloy:v1.5.1
     volumes:
-      - ./observability/promtail/promtail-config.yaml:/etc/promtail/config.yaml
+      - ./observability/alloy/config.alloy:/etc/alloy/config.alloy
       - /var/run/docker.sock:/var/run/docker.sock:ro
-    command: -config.file=/etc/promtail/config.yaml
+    command: ["run", "/etc/alloy/config.alloy", "--storage.path=/var/lib/alloy/data"]
     depends_on:
       loki:
         condition: service_healthy
+
+  pyroscope:
+    image: grafana/pyroscope:1.10.0
+    ports:
+      - "4040:4040"
+    volumes:
+      - ./observability/pyroscope/pyroscope-config.yaml:/etc/pyroscope/config.yaml
+      - pyroscope_data:/data
+    command: ["-config.file=/etc/pyroscope/config.yaml"]
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:4040/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
   grafana:
     image: grafana/grafana:11.5.2
@@ -73,6 +101,7 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: admin
       GF_AUTH_ANONYMOUS_ENABLED: "true"
       GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_FEATURE_TOGGLES_ENABLE: "traceqlEditor traceQLStreaming correlations tempoServiceGraph"
     volumes:
       - ./observability/grafana/provisioning:/etc/grafana/provisioning
       - grafana_data:/var/lib/grafana
@@ -80,6 +109,8 @@ services:
       prometheus:
         condition: service_healthy
       loki:
+        condition: service_healthy
+      tempo:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "wget", "--spider", "-q", "http://localhost:3000/api/health"]
@@ -91,3 +122,5 @@ volumes:
   prometheus_data:
   loki_data:
   grafana_data:
+  tempo_data:
+  pyroscope_data:

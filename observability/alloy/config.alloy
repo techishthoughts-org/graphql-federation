@@ -1,0 +1,79 @@
+// Grafana Alloy configuration
+// Replaces Promtail with unified telemetry collection
+
+// Docker log discovery
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+  refresh_interval = "5s"
+}
+
+// Relabel to extract service name and metadata
+discovery.relabel "docker_logs" {
+  targets = discovery.docker.containers.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "project"
+  }
+}
+
+// Collect logs from discovered Docker containers
+loki.source.docker "containers" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.docker_logs.output
+  forward_to = [loki.process.pipeline.receiver]
+}
+
+// Log processing pipeline
+loki.process "pipeline" {
+  // Parse JSON structured logs
+  stage.json {
+    expressions = {
+      level     = "level",
+      msg       = "msg",
+      timestamp = "timestamp",
+      traceId   = "traceId",
+      spanId    = "spanId",
+      service   = "service",
+    }
+  }
+
+  // Extract trace context for log-to-trace correlation
+  stage.labels {
+    values = {
+      level   = "",
+      traceId = "",
+    }
+  }
+
+  // Use embedded timestamp if present
+  stage.timestamp {
+    source = "timestamp"
+    format = "RFC3339Nano"
+  }
+
+  // Normalize log levels
+  stage.label_drop {
+    values = ["filename"]
+  }
+
+  forward_to = [loki.write.default.receiver]
+}
+
+// Write logs to Loki
+loki.write "default" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
