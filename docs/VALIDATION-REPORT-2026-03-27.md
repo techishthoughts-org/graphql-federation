@@ -22,6 +22,7 @@ This report captures an end-to-end validation pass across buildability, document
 | User service type-check/build | `npm run build` (in `services/user-ts`) | ✅ Pass | TypeScript compilation succeeded. |
 | Frontend production build | `pnpm build` (in `frontend`) | ✅ Pass (after fix) | Build now completes successfully, including type validation. |
 | Frontend route smoke test | `pnpm smoke:routes` (in `frontend`) | ✅ Pass | Core storefront routes (`/`, `/products`, `/products/[slug]`, `/cart`, `/checkout`, `/orders`, `/auth/login`, `/auth/register`) all return HTTP 200 from a production `next start` server. |
+| Observability config validation | `./scripts/validate-observability.sh` | ✅ Pass | YAML parse + service reference integrity checks pass for OTel/Tempo/Prometheus/Loki/Grafana/Pyroscope config graph. |
 | Order service tests | `go test ./...` (in `services/order-go`) | ❌ Fail | Missing generated GraphQL model package and incomplete module checksum/materialization state. |
 | Order service dependency repair | `go mod tidy` (in `services/order-go`) | ⚠️ Blocked | Could not download several modules due `403 Forbidden` from Go proxy. |
 | Java service tests (catalog + inventory) | `gradle test` (with `JAVA_HOME` set to JDK 21) | ❌ Fail | Micronaut Gradle plugin resolution failed from plugin portal in this environment. |

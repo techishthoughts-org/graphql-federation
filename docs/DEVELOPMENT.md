@@ -353,6 +353,9 @@ make health
 
 # Test federation composition
 make compose-supergraph
+
+# Validate observability wiring and config integrity
+make validate-observability
 ```
 
 ### Per-Service CI

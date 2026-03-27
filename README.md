@@ -135,6 +135,7 @@ make health                # Check all service health endpoints
 make seed                  # Load demo data
 make clean                 # Remove all volumes and containers
 make validate              # Deep local validation across services + docs
+make validate-observability # Validate observability config wiring
 ```
 
 ## Development

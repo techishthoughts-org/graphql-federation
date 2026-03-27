@@ -1,4 +1,4 @@
-.PHONY: up down build compose-supergraph logs ps clean seed validate
+.PHONY: up down build compose-supergraph logs ps clean seed validate validate-observability
 
 # Start all infrastructure + services
 up:
@@ -48,3 +48,7 @@ health:
 # Deep validation across services and docs
 validate:
 	./scripts/deep-validate.sh
+
+# Validate observability configs, wiring, and references
+validate-observability:
+	./scripts/validate-observability.sh
