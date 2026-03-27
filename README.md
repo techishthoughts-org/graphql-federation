@@ -134,6 +134,7 @@ make logs SVC=user         # Tail logs for a service
 make health                # Check all service health endpoints
 make seed                  # Load demo data
 make clean                 # Remove all volumes and containers
+make validate              # Deep local validation across services + docs
 ```
 
 ## Development
@@ -173,6 +174,8 @@ cd frontend && npm run dev
 | [Architecture](docs/ARCHITECTURE.md) | System architecture, request flows, protocols, and deployment |
 | [API Reference](docs/API-REFERENCE.md) | GraphQL queries/mutations, REST endpoints, gRPC services |
 | [Development Guide](docs/DEVELOPMENT.md) | Local setup, per-service workflows, debugging, and CI |
+| [Improvement Roadmap](docs/IMPROVEMENT-ROADMAP.md) | Deep investigation findings and prioritized improvement plan |
+| [Validation Report](docs/VALIDATION-REPORT-2026-03-27.md) | Integrated validation outcomes for the latest audit |
 
 ## Project Structure
 

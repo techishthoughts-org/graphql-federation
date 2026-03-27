@@ -1,4 +1,4 @@
-.PHONY: up down build compose-supergraph logs ps clean seed
+.PHONY: up down build compose-supergraph logs ps clean seed validate
 
 # Start all infrastructure + services
 up:
@@ -44,3 +44,7 @@ health:
 	@echo "Inventory Service:" && curl -sf http://localhost:4004/health | jq . || echo "DOWN"
 	@echo "Apollo Router:" && curl -sf http://localhost:4000/health | jq . || echo "DOWN"
 	@echo "Kong Gateway:" && curl -sf http://localhost:8001/status | jq .server || echo "DOWN"
+
+# Deep validation across services and docs
+validate:
+	./scripts/deep-validate.sh
