@@ -75,7 +75,7 @@ Browser (:3000)
 | Object Storage | MinIO | latest |
 | Email (dev) | Mailpit | latest |
 | Payments | Stripe API | v82 SDK (Go) |
-| Tracing | Jaeger | 2.4 |
+| Tracing | Grafana Tempo | 2.7 |
 | Metrics | Prometheus | 3.2 |
 | Dashboards | Grafana | 11.5 |
 | Logs | Loki | 3.4 |
@@ -98,7 +98,7 @@ cp .env.example .env       # Edit with your values
 # Start infrastructure + all services
 make up
 
-# Or include observability stack (Jaeger, Grafana, Prometheus, Loki)
+# Or include observability stack (Tempo, Grafana, Prometheus, Loki, Pyroscope)
 make up-full
 
 # Verify health
@@ -436,7 +436,7 @@ make up-full  # Starts with observability
 
 | Signal | Collection | Backend | UI |
 |---|---|---|---|
-| Traces | OTel SDK per language -> OTel Collector (OTLP gRPC) | Jaeger 2.4 | localhost:16686 |
+| Traces | OTel SDK per language -> OTel Collector (OTLP gRPC) | Tempo 2.7 | localhost:3200 (API), Grafana Explore on localhost:3001 |
 | Metrics | OTel SDK + Prometheus exporters -> OTel Collector | Prometheus 3.2 | localhost:9090 |
 | Logs | Structured JSON to stdout -> Promtail -> Loki 3.4 | Loki | localhost:3001 (Grafana) |
 | Dashboards | - | - | Grafana 11.5 localhost:3001 |
@@ -598,11 +598,11 @@ npm run dev   # Uses tsx watch for hot reload
 
 # Product Catalog (Java)
 cd services/product-catalog-java
-./gradlew run
+gradle run
 
 # Inventory (Java)
 cd services/inventory-java
-./gradlew run
+gradle run
 
 # Order Service (Go)
 cd services/order-go
@@ -670,7 +670,7 @@ curl -X POST localhost:8000/graphql \
 
 ### Observability UIs
 
-- **Jaeger:** localhost:16686 (distributed traces)
+- **Tempo API:** localhost:3200 (trace backend)
 - **Grafana:** localhost:3001 (dashboards, admin/admin)
 - **Prometheus:** localhost:9090 (raw metrics)
 - **Mailpit:** localhost:8025 (captured emails)

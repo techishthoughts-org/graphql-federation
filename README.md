@@ -146,8 +146,8 @@ docker compose up -d postgres redis meilisearch minio minio-init mailpit
 
 # Run services locally (separate terminals)
 cd services/user-ts && npm install && npm run dev
-cd services/product-catalog-java && ./gradlew run
-cd services/inventory-java && ./gradlew run
+cd services/product-catalog-java && gradle run
+cd services/inventory-java && gradle run
 cd services/order-go && go run cmd/server/main.go
 cd frontend && npm run dev
 ```
