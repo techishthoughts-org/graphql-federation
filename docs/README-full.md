@@ -4,6 +4,21 @@ A production-grade GraphQL Federation 2 e-commerce platform demonstrating hybrid
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    B[Browser :3000] --> K[Kong :8000]
+    K -->|/auth/*| U[User/Auth :4003]
+    K -->|/graphql| R[Router :4000]
+
+    R --> P[Product Catalog :4001]
+    R --> O[Order Service :4002]
+    R --> U
+    R --> I[Inventory :4004]
+
+    P <--> |gRPC :50051| I
+    O --> |REST| S[Stripe API]
+```
+
 ```
 Browser (:3000)
     |
@@ -75,11 +90,26 @@ Browser (:3000)
 | Object Storage | MinIO | latest |
 | Email (dev) | Mailpit | latest |
 | Payments | Stripe API | v82 SDK (Go) |
-| Tracing | Jaeger | 2.4 |
+| Tracing | Grafana Tempo | 2.7 |
 | Metrics | Prometheus | 3.2 |
 | Dashboards | Grafana | 11.5 |
 | Logs | Loki | 3.4 |
 | Telemetry | OpenTelemetry Collector | 0.115.1 |
+
+### What each technology does in this platform
+
+| Layer | Technology | Responsibility |
+|---|---|---|
+| Edge security and traffic policy | Kong | CORS, routing, and authentication/rate-limit controls before requests reach the graph layer. |
+| Graph composition and orchestration | Apollo Router | Federated query planning, fan-out to subgraphs, and response composition. |
+| Service implementation | Micronaut / Go / Node+Apollo | Domain-specific business logic by bounded context. |
+| Internal high-throughput RPC | gRPC + protobuf | Efficient catalog/inventory communication for stock reads and updates. |
+| Third-party payment | Stripe REST API | External payment intent lifecycle and payment confirmation. |
+| Data + caching | PostgreSQL + Redis | Durable domain storage and fast cache/session primitives. |
+| Search | Meilisearch | Product search ranking and typo-tolerant query handling. |
+| Object storage | MinIO | S3-compatible media storage for catalog assets. |
+| Telemetry pipeline | OTel Collector | Receives and routes traces/metrics/logs from all services. |
+| Correlated observability UI | Grafana + Tempo + Prometheus + Loki + Pyroscope | Unified debugging across traces, metrics, logs, and profiles. |
 
 ## Quick Start
 
@@ -98,7 +128,7 @@ cp .env.example .env       # Edit with your values
 # Start infrastructure + all services
 make up
 
-# Or include observability stack (Jaeger, Grafana, Prometheus, Loki)
+# Or include observability stack (Tempo, Grafana, Prometheus, Loki, Pyroscope)
 make up-full
 
 # Verify health
@@ -436,7 +466,7 @@ make up-full  # Starts with observability
 
 | Signal | Collection | Backend | UI |
 |---|---|---|---|
-| Traces | OTel SDK per language -> OTel Collector (OTLP gRPC) | Jaeger 2.4 | localhost:16686 |
+| Traces | OTel SDK per language -> OTel Collector (OTLP gRPC) | Tempo 2.7 | localhost:3200 (API), Grafana Explore on localhost:3001 |
 | Metrics | OTel SDK + Prometheus exporters -> OTel Collector | Prometheus 3.2 | localhost:9090 |
 | Logs | Structured JSON to stdout -> Promtail -> Loki 3.4 | Loki | localhost:3001 (Grafana) |
 | Dashboards | - | - | Grafana 11.5 localhost:3001 |
@@ -598,11 +628,11 @@ npm run dev   # Uses tsx watch for hot reload
 
 # Product Catalog (Java)
 cd services/product-catalog-java
-./gradlew run
+gradle run
 
 # Inventory (Java)
 cd services/inventory-java
-./gradlew run
+gradle run
 
 # Order Service (Go)
 cd services/order-go
@@ -670,7 +700,7 @@ curl -X POST localhost:8000/graphql \
 
 ### Observability UIs
 
-- **Jaeger:** localhost:16686 (distributed traces)
+- **Tempo API:** localhost:3200 (trace backend)
 - **Grafana:** localhost:3001 (dashboards, admin/admin)
 - **Prometheus:** localhost:9090 (raw metrics)
 - **Mailpit:** localhost:8025 (captured emails)

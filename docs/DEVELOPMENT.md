@@ -12,6 +12,7 @@ Practical guide for developing, testing, and debugging the GraphQL Federation E-
 | Docker Compose | v2+ | Service composition |
 | Node.js | 22 LTS | User service + Frontend development |
 | Java JDK | 21 | Product Catalog + Inventory development |
+| Gradle | 8.x | Build/run Java services locally |
 | Go | 1.23+ | Order Service development |
 | Rover CLI | 0.28+ | Supergraph composition |
 
@@ -59,13 +60,13 @@ npm run dev
 cd services/product-catalog-java
 # Set DATASOURCES_DEFAULT_URL, DATASOURCES_DEFAULT_USERNAME,
 # DATASOURCES_DEFAULT_PASSWORD, MEILI_URL, MEILI_MASTER_KEY
-./gradlew run
+gradle run
 
 # Terminal 3: Inventory
 cd services/inventory-java
 # Set DATASOURCES_DEFAULT_URL, DATASOURCES_DEFAULT_USERNAME,
 # DATASOURCES_DEFAULT_PASSWORD
-./gradlew run
+gradle run
 
 # Terminal 4: Order Service
 cd services/order-go
@@ -130,7 +131,7 @@ curl -X POST localhost:4003/auth/register \
 
 ### Java (Product Catalog / Inventory)
 
-**Hot reload:** Use `./gradlew run -t` for continuous build, or configure your IDE's hot swap.
+**Hot reload:** Use `gradle run --continuous` for continuous build, or configure your IDE's hot swap.
 
 **Database migrations:**
 Flyway runs automatically on application startup. Add migration files to:
@@ -145,9 +146,9 @@ src/main/resources/db/migration/V{N}__{description}.sql
 
 **Building:**
 ```bash
-./gradlew build          # Compile + test
-./gradlew shadowJar      # Create fat JAR
-./gradlew dockerBuild    # Build Docker image
+gradle build             # Compile + test
+gradle shadowJar         # Create fat JAR
+gradle dockerBuild       # Build Docker image
 ```
 
 **Testing gRPC (Inventory):**
@@ -205,6 +206,7 @@ go test -cover ./...    # With coverage
 ```bash
 npm run build    # Creates .next/standalone
 npm run start    # Runs production server
+npm run smoke:routes  # Route-level smoke checks across core pages
 ```
 
 **TailwindCSS v4 notes:**
@@ -266,10 +268,10 @@ make logs SVC=kong
 
 With the observability stack running (`make up-full`):
 
-1. Open Jaeger at `localhost:16686`
-2. Select a service from the dropdown
-3. Click "Find Traces"
-4. Click a trace to see the full request path across services
+1. Open Grafana at `localhost:3001`
+2. Go to **Explore** and select the **Tempo** datasource
+3. Search traces by service name, span name, or TraceQL
+4. Open a trace to inspect the full request path across services
 
 ### Common Issues
 
@@ -351,21 +353,24 @@ make health
 
 # Test federation composition
 make compose-supergraph
+
+# Validate observability wiring and config integrity
+make validate-observability
 ```
 
 ### Per-Service CI
 
 ```bash
 # TypeScript
-cd services/user-ts && npm run build && npm test
+cd services/user-ts && npm run build
 
 # Java
-cd services/product-catalog-java && ./gradlew build
-cd services/inventory-java && ./gradlew build
+cd services/product-catalog-java && gradle build
+cd services/inventory-java && gradle build
 
 # Go
 cd services/order-go && go build ./... && go test ./...
 
 # Frontend
-cd frontend && npm run build && npm run lint
+cd frontend && pnpm build
 ```

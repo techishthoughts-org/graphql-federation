@@ -10,6 +10,8 @@ Comprehensive documentation for the GraphQL Federation E-Commerce Platform.
 | [ARCHITECTURE.md](ARCHITECTURE.md) | System architecture, request flows, protocol details, observability, and deployment |
 | [API-REFERENCE.md](API-REFERENCE.md) | Full API reference: GraphQL queries/mutations, REST endpoints, gRPC services, federation directives |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | Development guide: local setup, per-service workflows, debugging, CI, and code conventions |
+| [IMPROVEMENT-ROADMAP.md](IMPROVEMENT-ROADMAP.md) | Deep investigation outcomes and prioritized engineering improvements by subsystem |
+| [VALIDATION-REPORT-2026-03-27.md](VALIDATION-REPORT-2026-03-27.md) | Latest integrated validation results and environment constraints |
 
 ## Quick Links
 

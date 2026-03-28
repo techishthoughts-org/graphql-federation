@@ -18,6 +18,27 @@ This platform demonstrates a microservices architecture using GraphQL Federation
 
 ### Client -> Gateway -> Services
 
+```mermaid
+flowchart LR
+    B[Browser / Frontend] -->|HTTP| K[Kong :8000]
+    K -->|/auth/*| U[User Service :4003]
+    K -->|/graphql| R[Apollo Router :4000]
+
+    R --> P[Product Catalog :4001]
+    R --> O[Order Service :4002]
+    R --> U
+    R --> I[Inventory :4004]
+
+    P <--> |gRPC :50051| I
+    O --> |HTTPS REST| S[Stripe API]
+
+    K -. x-request-id, x-user-* .-> R
+    R -. propagated headers .-> P
+    R -. propagated headers .-> O
+    R -. propagated headers .-> U
+    R -. propagated headers .-> I
+```
+
 ```
 1. Browser sends request to Kong (:8000)
    +-- /auth/* routes -> User Service directly (public endpoints)
@@ -52,6 +73,27 @@ For a cross-service query like:
 ```
 
 The Router creates a query plan:
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant R as Apollo Router
+    participant P as Product Catalog
+    participant I as Inventory
+    participant U as User/Reviews
+
+    C->>R: products { name inventory { available } reviews { rating } }
+    R->>P: Fetch Product core fields (id, name)
+    P-->>R: Products with ids
+    par Inventory extension
+      R->>I: Resolve Product(id).inventory
+      I-->>R: inventory { available }
+    and Reviews extension
+      R->>U: Resolve Product(id).reviews
+      U-->>R: reviews { rating }
+    end
+    R-->>C: Merged federated response
+```
 
 ```
 Sequence:
@@ -178,6 +220,26 @@ user-ts/src/
 
 ### Authentication
 
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant K as Kong
+    participant U as User Service
+    participant R as Router
+    participant S as Subgraph
+
+    C->>K: POST /auth/login
+    K->>U: Forward login request
+    U-->>C: access + refresh tokens
+
+    C->>K: POST /graphql (Authorization: Bearer ...)
+    K->>K: Validate JWT + set x-user-* headers
+    K->>R: Forward GraphQL request
+    R->>S: Propagate identity headers
+    S-->>R: Authorized data
+    R-->>C: GraphQL response
+```
+
 ```
 Register:
   Client -> Kong /auth/register -> User Service
@@ -194,6 +256,24 @@ Authenticated Request:
 
 ### Order Creation with Payment
 
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant R as Apollo Router
+    participant O as Order Service
+    participant St as Stripe
+    participant DB as order_db
+
+    C->>R: createOrder mutation
+    R->>O: createOrder
+    O->>O: Validate items + total
+    O->>St: Create PaymentIntent
+    St-->>O: paymentIntentId/status
+    O->>DB: Insert order (PENDING/CONFIRMED)
+    O-->>R: Order payload
+    R-->>C: Mutation response
+```
+
 ```
 1. Client sends createOrder mutation
 2. Router -> Order Service (Go)
@@ -208,6 +288,18 @@ Authenticated Request:
 
 ### Product Search
 
+```mermaid
+flowchart LR
+    C[Client] -->|searchProducts| R[Apollo Router]
+    R --> P[Product Catalog]
+    P --> M[Meilisearch]
+    M --> P
+    P --> D[(PostgreSQL product_db)]
+    D --> P
+    P --> R
+    R --> C
+```
+
 ```
 1. Client sends searchProducts query
 2. Router -> Product Catalog (Java)
@@ -219,6 +311,21 @@ Authenticated Request:
 ```
 
 ## Protocol Details
+
+### Why each protocol/technology is used
+
+| Area | Technology | Why it is used |
+|---|---|---|
+| Edge/API gateway | Kong | Centralizes auth, CORS, and rate limiting outside business services. |
+| Graph orchestration | Apollo Router | Federation-native query planning + subgraph fan-out/merge performance. |
+| Client/API contract | GraphQL Federation 2 | Enables distributed ownership of entities with a unified graph. |
+| Internal low-latency calls | gRPC + protobuf | Strongly-typed contracts and efficient binary transport for service-to-service calls. |
+| 3rd-party payment integration | REST/HTTPS (Stripe) | Uses Stripe’s native API model and SDK support. |
+| Data persistence | PostgreSQL (per service DB) | Clear bounded contexts and independent schema evolution. |
+| Search | Meilisearch | Fast, typo-tolerant full-text search for product discovery. |
+| Object storage | MinIO | S3-compatible storage for product media in local/dev environments. |
+| Telemetry pipeline | OpenTelemetry + OTel Collector | Standardized multi-language telemetry ingestion and routing. |
+| Traces/Metrics/Logs/Profiles | Tempo/Prometheus/Loki/Pyroscope (+ Grafana) | Correlated observability across all signals in one UI. |
 
 ### gRPC (Product Catalog <-> Inventory)
 
@@ -243,55 +350,60 @@ The platform uses the full Grafana LGTM+ stack (Loki, Grafana, Tempo, Meilisearc
 
 ### Signal Flow
 
-```
-+-- Services (Java, Go, TS) ------+
-|  OpenTelemetry SDK per language  |
-|  Structured JSON logs to stdout  |
-|  Continuous profiling (optional) |
-+-----------+----------+----------+
-            | OTLP     |          |
-            | gRPC     | profiles |
-            v          v          |
-+-- OTel Collector (0.115.1) --+  |
-|  Receivers: OTLP gRPC/HTTP  |  |
-|  Connectors:                 |  |
-|    spanmetrics (RED metrics) |  |
-|    servicegraph (topology)   |  |
-|  Processors:                 |  |
-|    tail_sampling             |  |
-|    transform                 |  |
-|  Exports to:                 |  |
-|    Tempo (traces)            |  |
-|    Prometheus (metrics)      |  |
-|    Loki (logs via OTLP)      |  |
-+--+--------+--------+--------+  |
-   |        |        |           |
-   v        v        v           v
-+-------+ +------+ +------+ +----------+
-| Tempo | | Prom | | Loki | | Pyroscope|
-| :3200 | | :9090| | :3100| | :4040    |
-+---+---+ +--+---+ +--+---+ +----+-----+
-    |        |        |           |
-    +--------+--------+-----------+
-             |
-      +------+------+
-      | Grafana     |
-      | :3001       |
-      | Correlations|
-      | across all  |
-      | signals     |
-      +-------------+
+```mermaid
+flowchart TB
+    subgraph App["Application Services"]
+      A1[Java Services]
+      A2[Go Service]
+      A3[TypeScript Service]
+      A4[Apollo Router]
+    end
 
-+-- Docker containers --+
-|  stdout/stderr logs    |
-+---------+-------------+
-          | Docker socket
-          v
-+-- Grafana Alloy ------+
-|  Discovers containers  |
-|  Extracts traceId      |
-|  Forwards to Loki      |
-+------------------------+
+    App -->|OTLP traces/metrics/logs| OC[OTel Collector]
+    App -->|stdout/stderr logs| AL[Grafana Alloy]
+
+    OC -->|traces| T[Tempo]
+    OC -->|metrics| P[Prometheus]
+    OC -->|logs| L[Loki]
+    OC -->|spanmetrics/servicegraph| P
+
+    AL -->|container logs + traceId labels| L
+    App -->|profiles (optional)| PY[Pyroscope]
+
+    T --> G[Grafana]
+    P --> G
+    L --> G
+    PY --> G
+```
+
+### Observability request-to-debug flow
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Kong
+    participant Router
+    participant Subgraph
+    participant OTel as OTel Collector
+    participant Tempo
+    participant Loki
+    participant Prom as Prometheus
+    participant Grafana
+
+    Client->>Kong: API request
+    Kong->>Router: x-request-id + headers
+    Router->>Subgraph: trace context propagated
+    Subgraph-->>Router: response + spans/logs/metrics
+    Router-->>Client: response
+
+    Router->>OTel: OTLP telemetry
+    Subgraph->>OTel: OTLP telemetry
+    OTel->>Tempo: traces
+    OTel->>Prom: metrics + spanmetrics
+    OTel->>Loki: logs (OTLP logs path)
+    Grafana->>Tempo: trace query
+    Grafana->>Prom: metric query
+    Grafana->>Loki: log query
 ```
 
 ### Key Observability Features

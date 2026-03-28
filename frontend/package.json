@@ -6,7 +6,8 @@
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "smoke:routes": "bash ./scripts/smoke-routes.sh"
   },
   "dependencies": {
     "@apollo/client": "^3.12.0",
