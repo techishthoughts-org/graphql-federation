@@ -4,6 +4,21 @@ A production-grade GraphQL Federation 2 e-commerce platform demonstrating hybrid
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    B[Browser :3000] --> K[Kong :8000]
+    K -->|/auth/*| U[User/Auth :4003]
+    K -->|/graphql| R[Router :4000]
+
+    R --> P[Product Catalog :4001]
+    R --> O[Order Service :4002]
+    R --> U
+    R --> I[Inventory :4004]
+
+    P <--> |gRPC :50051| I
+    O --> |REST| S[Stripe API]
+```
+
 ```
 Browser (:3000)
     |
@@ -80,6 +95,21 @@ Browser (:3000)
 | Dashboards | Grafana | 11.5 |
 | Logs | Loki | 3.4 |
 | Telemetry | OpenTelemetry Collector | 0.115.1 |
+
+### What each technology does in this platform
+
+| Layer | Technology | Responsibility |
+|---|---|---|
+| Edge security and traffic policy | Kong | CORS, routing, and authentication/rate-limit controls before requests reach the graph layer. |
+| Graph composition and orchestration | Apollo Router | Federated query planning, fan-out to subgraphs, and response composition. |
+| Service implementation | Micronaut / Go / Node+Apollo | Domain-specific business logic by bounded context. |
+| Internal high-throughput RPC | gRPC + protobuf | Efficient catalog/inventory communication for stock reads and updates. |
+| Third-party payment | Stripe REST API | External payment intent lifecycle and payment confirmation. |
+| Data + caching | PostgreSQL + Redis | Durable domain storage and fast cache/session primitives. |
+| Search | Meilisearch | Product search ranking and typo-tolerant query handling. |
+| Object storage | MinIO | S3-compatible media storage for catalog assets. |
+| Telemetry pipeline | OTel Collector | Receives and routes traces/metrics/logs from all services. |
+| Correlated observability UI | Grafana + Tempo + Prometheus + Loki + Pyroscope | Unified debugging across traces, metrics, logs, and profiles. |
 
 ## Quick Start
 
